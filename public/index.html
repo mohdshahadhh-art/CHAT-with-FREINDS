@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DropIn — Instant Rooms, No Login</title>
+  <title>kchat — Instant Rooms, No Login</title>
   <meta name="description" content="Host a live room, let anyone see it in the lobby, and start talking instantly with zero login." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,14 +17,14 @@
     <header class="topbar">
       <div class="topbar-inner">
         <div class="topbar-left">
-          <button type="button" class="brand" id="brandBtn" aria-label="Go to DropIn lobby">
+          <button type="button" class="brand" id="brandBtn" aria-label="Go to kchat lobby">
             <span class="brand-mark" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
                 <path d="M5 7.5A3.5 3.5 0 0 1 8.5 4h7A3.5 3.5 0 0 1 19 7.5v5a3.5 3.5 0 0 1-3.5 3.5H11l-4 3.5V16A3.5 3.5 0 0 1 5 12.5v-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
               </svg>
               <span class="brand-dot"></span>
             </span>
-            <span class="brand-name">DropIn</span>
+            <span class="brand-name">kchat</span>
           </button>
 
           <div class="live-stats" id="liveStats" title="People and rooms active right now">
@@ -36,9 +36,9 @@
         </div>
 
         <div class="topbar-right">
-          <button type="button" class="identity-chip" id="editIdentityBtn" title="Change your guest name and color">
-            <span class="avatar-dot" id="selfAvatar">?</span>
-            <span class="identity-name" id="selfNameLabel">Guest</span>
+          <button type="button" class="identity-chip" id="editIdentityBtn" title="Change your alias and color">
+            <span class="avatar-dot" id="selfAvatar">ST</span>
+            <span class="identity-name" id="selfNameLabel">Student</span>
             <svg class="icon-xs muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 20h9"/>
               <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
@@ -471,15 +471,15 @@
     </div>
   </div>
 
-  <!-- MODAL: EDIT IDENTITY -->
+  <!-- MODAL: EDIT IDENTITY / CHOOSE ALIAS -->
   <div class="modal-backdrop" id="identityModal" hidden>
     <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="identityModalTitle">
       <div class="modal-head">
         <div>
-          <h2 id="identityModalTitle">Your guest look</h2>
-          <p class="modal-sub">No login needed — pick any name you like.</p>
+          <h2 id="identityModalTitle">Choose your alias</h2>
+          <p class="modal-sub" id="identityModalSub">No login needed — pick the name others will see before you chat.</p>
         </div>
-        <button type="button" class="icon-btn icon-btn-sm" data-close-modal="identityModal" aria-label="Close modal">
+        <button type="button" class="icon-btn icon-btn-sm" id="identityCloseBtn" data-close-modal="identityModal" aria-label="Close modal">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
             <path d="M18 6 6 18M6 6l12 12"/>
           </svg>
@@ -488,22 +488,24 @@
 
       <form id="identityForm" class="modal-form">
         <div class="identity-preview">
-          <span class="avatar-lg" id="identityPreviewAvatar">?</span>
-          <span class="identity-preview-name" id="identityPreviewName">Guest</span>
+          <span class="avatar-lg" id="identityPreviewAvatar">ST</span>
+          <span class="identity-preview-name" id="identityPreviewName">Student</span>
         </div>
 
         <div class="field">
-          <label for="identityNameInput">Display name</label>
+          <label for="identityNameInput">Alias name</label>
           <div class="input-with-btn">
             <input
               type="text"
               id="identityNameInput"
               class="input"
+              minlength="2"
               maxlength="24"
-              placeholder="Choose a name"
+              placeholder="e.g. Student, Alex, Maya..."
+              autocomplete="nickname"
               required
             />
-            <button type="button" class="btn btn-outline btn-sm" id="shuffleNameBtn" title="Pick random name">Shuffle</button>
+            <button type="button" class="btn btn-outline btn-sm" id="shuffleNameBtn" title="Pick random alias">Random</button>
           </div>
         </div>
 
@@ -515,8 +517,8 @@
         <p class="form-error" id="identityError" hidden></p>
 
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-close-modal="identityModal">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="button" class="btn btn-ghost" id="identityCancelBtn" data-close-modal="identityModal">Browse rooms first</button>
+          <button type="submit" class="btn btn-primary" id="identitySubmitBtn">Continue</button>
         </div>
       </form>
     </div>

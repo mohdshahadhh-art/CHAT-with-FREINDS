@@ -40,13 +40,16 @@ const ADMIN_PASSWORD_GENERATED = !process.env.ADMIN_PASSWORD && !ADMIN_PASSWORD_
 const ADMIN_PASSWORD_RAW = ADMIN_PASSWORD_GENERATED
   ? crypto.randomBytes(9).toString('base64url')
   : (process.env.ADMIN_PASSWORD || '');
-const ADMIN_COOKIE_NAME = 'dropin_admin_session';
+const ADMIN_COOKIE_NAME = 'kchat_admin_session';
 const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
 const ADMIN_LOGIN_MAX_ATTEMPTS = 8;
 const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
 const MAX_ROOMS = 100;
-const MAX_MESSAGES_PER_ROOM = 200;
+const MAX_MESSAGES_PER_ROOM = 500;
+const MAX_ARCHIVED_ROOMS = 200;
+const DATA_DIR = path.join(__dirname, 'data');
+const HISTORY_FILE = path.join(DATA_DIR, 'room-history.json');
 const MAX_ROOM_CAPACITY = 50;
 const MIN_ROOM_CAPACITY = 2;
 const DEFAULT_ROOM_CAPACITY = 16;
@@ -104,6 +107,7 @@ const users = new Map(); // socketId -> UserSession
 const rateLimits = new Map(); // socketId -> { msgTimestamps, roomTimestamps, reactTimestamps }
 const adminSessions = new Map(); // tokenHash -> { username, createdAt, expiresAt }
 const adminLoginAttempts = new Map(); // ip -> number[]
+let archivedRooms = []; // newest first
 
 const siteLock = {
   locked: false,
@@ -337,10 +341,11 @@ function applySiteLock(nextLocked, rawReason, adminUsername) {
   broadcastLobby();
 }
 
-function forceCloseRoomById(roomId, reasonText) {
+function forceCloseRoomById(roomId, reasonText, archiveReason) {
   const room = rooms.get(roomId);
   if (!room) return false;
   clearRoomDeleteTimer(room);
+  archiveRoom(room, archiveReason || reasonText || 'Room closed');
 
   io.to(`room:${roomId}`).emit('room:closed', {
     roomId,
@@ -525,11 +530,128 @@ function clearRoomDeleteTimer(room) {
   }
 }
 
+function loadArchivedRooms() {
+  try {
+    if (!fs.existsSync(HISTORY_FILE)) {
+      archivedRooms = [];
+      return;
+    }
+    const raw = fs.readFileSync(HISTORY_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      archivedRooms = parsed.slice(0, MAX_ARCHIVED_ROOMS);
+    }
+  } catch (err) {
+    console.error('Failed to load room history:', err.message);
+    archivedRooms = [];
+  }
+}
+
+function saveArchivedRooms() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpPath = `${HISTORY_FILE}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(archivedRooms, null, 2), 'utf8');
+    fs.renameSync(tmpPath, HISTORY_FILE);
+  } catch (err) {
+    console.error('Failed to save room history:', err.message);
+  }
+}
+
+function serializeArchiveReactions(reactionsMap) {
+  const counts = {};
+  if (reactionsMap && typeof reactionsMap.entries === 'function') {
+    for (const [emoji, set] of reactionsMap.entries()) {
+      if (set.size > 0) counts[emoji] = set.size;
+    }
+  }
+  return counts;
+}
+
+function serializeArchiveMessage(msg) {
+  if (msg.type === 'system') {
+    return {
+      id: msg.id,
+      type: 'system',
+      text: msg.text,
+      createdAt: msg.createdAt,
+    };
+  }
+  return {
+    id: msg.id,
+    type: 'chat',
+    senderName: msg.senderName,
+    senderColor: msg.senderColor,
+    senderIsHost: Boolean(msg.senderIsHost),
+    text: msg.text,
+    createdAt: msg.createdAt,
+    reactions: serializeArchiveReactions(msg.reactions),
+  };
+}
+
+function serializeArchiveSummary(entry) {
+  return {
+    archiveId: entry.archiveId,
+    roomId: entry.roomId,
+    title: entry.title,
+    topic: entry.topic,
+    category: entry.category,
+    hostName: entry.hostName,
+    maxUsers: entry.maxUsers,
+    wasPasscodeProtected: Boolean(entry.wasPasscodeProtected),
+    createdAt: entry.createdAt,
+    endedAt: entry.endedAt,
+    endedReason: entry.endedReason,
+    chatMessageCount: entry.chatMessageCount,
+    totalMessageCount: entry.totalMessageCount,
+    participants: entry.participants || [],
+  };
+}
+
+function archiveRoom(room, endedReason) {
+  if (!room || room.archived) return;
+  room.archived = true;
+
+  const messages = Array.isArray(room.messages) ? room.messages.map(serializeArchiveMessage) : [];
+  const chatMessageCount = messages.filter((m) => m.type === 'chat').length;
+  const participants = Array.from(room.participantHistory || []);
+  if (room.hostName && !participants.includes(room.hostName)) {
+    participants.unshift(room.hostName);
+  }
+
+  const entry = {
+    archiveId: crypto.randomUUID(),
+    roomId: room.id,
+    title: room.title,
+    topic: room.topic,
+    category: room.category,
+    hostName: room.hostName,
+    maxUsers: room.maxUsers,
+    wasPasscodeProtected: Boolean(room.passcodeHash),
+    createdAt: room.createdAt,
+    endedAt: Date.now(),
+    endedReason: cleanSingleLine(endedReason, 80) || 'Room ended',
+    chatMessageCount,
+    totalMessageCount: messages.length,
+    participants,
+    messages,
+  };
+
+  archivedRooms.unshift(entry);
+  if (archivedRooms.length > MAX_ARCHIVED_ROOMS) {
+    archivedRooms.length = MAX_ARCHIVED_ROOMS;
+  }
+  saveArchivedRooms();
+}
+
+loadArchivedRooms();
+
 function scheduleEmptyRoomDelete(room) {
   clearRoomDeleteTimer(room);
   room.deleteTimer = setTimeout(() => {
     const current = rooms.get(room.id);
     if (current && current.members.size === 0) {
+      archiveRoom(current, 'Room became empty');
       rooms.delete(room.id);
       broadcastLobby();
     }
@@ -672,6 +794,8 @@ function enterRoom(socket, room, { announce = true } = {}) {
   };
 
   room.members.set(socket.id, member);
+  if (!room.participantHistory) room.participantHistory = new Set();
+  room.participantHistory.add(member.name);
   syncRoomHostFlags(room);
   session.roomId = room.id;
   socket.join(`room:${room.id}`);
@@ -806,9 +930,43 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
       onlineUsers: getUniqueOnlineCount(),
       roomCount: roomList.length,
       voiceUsers: totalVoiceUsers,
+      archivedRoomCount: archivedRooms.length,
     },
     rooms: roomList,
   });
+});
+
+app.get('/api/admin/history', requireAdmin, (req, res) => {
+  return res.json({
+    ok: true,
+    archives: archivedRooms.map(serializeArchiveSummary),
+  });
+});
+
+app.get('/api/admin/history/:archiveId', requireAdmin, (req, res) => {
+  const archiveId = String(req.params.archiveId || '').trim();
+  const entry = archivedRooms.find((a) => a.archiveId === archiveId);
+  if (!entry) {
+    return res.status(404).json({ ok: false, error: 'Saved chat history not found.' });
+  }
+  return res.json({ ok: true, archive: entry });
+});
+
+app.delete('/api/admin/history/:archiveId', requireAdmin, (req, res) => {
+  const archiveId = String(req.params.archiveId || '').trim();
+  const idx = archivedRooms.findIndex((a) => a.archiveId === archiveId);
+  if (idx === -1) {
+    return res.status(404).json({ ok: false, error: 'Saved chat history not found.' });
+  }
+  archivedRooms.splice(idx, 1);
+  saveArchivedRooms();
+  return res.json({ ok: true });
+});
+
+app.delete('/api/admin/history', requireAdmin, (req, res) => {
+  archivedRooms = [];
+  saveArchivedRooms();
+  return res.json({ ok: true });
 });
 
 app.post('/api/admin/lock', requireAdmin, (req, res) => {
@@ -825,7 +983,11 @@ app.post('/api/admin/lock', requireAdmin, (req, res) => {
 
 app.delete('/api/admin/rooms/:id', requireAdmin, (req, res) => {
   const roomId = cleanSingleLine(req.params.id, 16).toLowerCase();
-  const closed = forceCloseRoomById(roomId, 'This room was closed by an administrator.');
+  const closed = forceCloseRoomById(
+    roomId,
+    'This room was closed by an administrator.',
+    `Closed by admin (${req.adminSession.username})`
+  );
   if (!closed) {
     return res.status(404).json({ ok: false, error: 'Room not found.' });
   }
@@ -847,7 +1009,7 @@ io.on('connection', (socket) => {
   const initialSession = {
     socketId: socket.id,
     clientId: crypto.randomUUID(),
-    name: generateGuestName(),
+    name: 'Student',
     color: randomColor(),
     roomId: null,
   };
@@ -887,6 +1049,8 @@ io.on('connection', (socket) => {
         const previousName = member.name;
         member.name = session.name;
         member.color = session.color;
+        if (!room.participantHistory) room.participantHistory = new Set();
+        room.participantHistory.add(member.name);
         if (member.isHost) {
           room.hostName = member.name;
           room.hostColor = member.color;
@@ -964,11 +1128,13 @@ io.on('connection', (socket) => {
       hostName: session.name,
       hostColor: session.color,
       members: new Map(),
+      participantHistory: new Set([session.name]),
       messages: [],
       typingSocketIds: new Set(),
       createdAt: Date.now(),
       lastActivityAt: Date.now(),
       deleteTimer: null,
+      archived: false,
     };
 
     rooms.set(roomId, room);
@@ -1037,7 +1203,11 @@ io.on('connection', (socket) => {
     }
 
     const roomId = room.id;
-    forceCloseRoomById(roomId, `${session.name} closed this room.`);
+    forceCloseRoomById(
+      roomId,
+      `${session.name} closed this room.`,
+      `Closed by host (${session.name})`
+    );
     return ack?.({ ok: true });
   });
 
@@ -1274,7 +1444,7 @@ function getLocalLanIp() {
 
 server.listen(PORT, HOST, () => {
   const lanIp = getLocalLanIp();
-  console.log(`DropIn server running at http://localhost:${PORT}`);
+  console.log(`kchat server running at http://localhost:${PORT}`);
   if (lanIp) {
     console.log(`Network access: http://${lanIp}:${PORT}`);
   }

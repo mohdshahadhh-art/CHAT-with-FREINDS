@@ -1,5 +1,5 @@
 {
-  "name": "dropin-rooms",
+  "name": "kchat",
   "version": "1.0.0",
   "description": "Instant no-login room chat and voice platform with a live public lobby.",
   "main": "server.js",

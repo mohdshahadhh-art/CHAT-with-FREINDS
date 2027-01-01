@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DropIn Admin</title>
+  <title>kchat Admin</title>
   <meta name="robots" content="noindex, nofollow" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,7 +30,7 @@
               </svg>
               <span class="brand-dot"></span>
             </span>
-            <span class="brand-name">DropIn</span>
+            <span class="brand-name">kchat</span>
           </div>
 
           <button type="button" class="icon-btn" id="loginThemeToggle" aria-label="Toggle dark mode" title="Toggle theme">
@@ -105,7 +105,7 @@
                 </svg>
                 <span class="brand-dot" id="headerBrandDot"></span>
               </span>
-              <span class="brand-name">DropIn</span>
+              <span class="brand-name">kchat</span>
             </div>
             <span class="admin-header-badge">Admin</span>
           </div>
@@ -208,7 +208,7 @@
                   <th>Category</th>
                   <th>People</th>
                   <th>Voice</th>
-                  <th>Started</th>
+                  <th>Hosted</th>
                   <th class="align-right">Action</th>
                 </tr>
               </thead>
@@ -220,7 +220,83 @@
             No rooms are currently open in the lobby.
           </div>
         </section>
+
+        <section class="admin-rooms-card">
+          <div class="admin-rooms-head">
+            <div>
+              <div class="admin-section-title-row">
+                <h2>Saved chat history</h2>
+                <span class="tag-pill" id="historyCountPill">0 saved</span>
+              </div>
+              <p>Closed and expired rooms are archived automatically here (up to 200 rooms).</p>
+            </div>
+            <div class="admin-history-actions">
+              <input
+                type="search"
+                id="historySearchInput"
+                class="input input-sm history-search"
+                placeholder="Search rooms, hosts, or users..."
+                autocomplete="off"
+              />
+              <button type="button" class="btn btn-danger-soft btn-sm" id="clearHistoryBtn" hidden>
+                Clear all
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-table-wrap" id="historyTableWrap" hidden>
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Room</th>
+                  <th>Participants</th>
+                  <th>Messages</th>
+                  <th>Hosted</th>
+                  <th>Ended</th>
+                  <th class="align-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="admin-empty-rooms" id="adminEmptyHistory">
+            No archived rooms yet. When a hosted room closes or becomes empty, its chat history appears here.
+          </div>
+        </section>
       </main>
+    </div>
+  </div>
+
+  <!-- MODAL: CHAT TRANSCRIPT VIEWER -->
+  <div class="modal-backdrop" id="historyModal" hidden>
+    <div class="modal-card modal-card-lg" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+      <div class="modal-head">
+        <div>
+          <div class="admin-section-title-row">
+            <h2 id="historyModalTitle">Saved room chat</h2>
+            <span class="tag-pill" id="historyModalCategory">General</span>
+          </div>
+          <p class="modal-sub" id="historyModalMeta"></p>
+        </div>
+        <button type="button" class="icon-btn icon-btn-sm" id="closeHistoryModalBtn" aria-label="Close transcript">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="history-participants-row" id="historyParticipantsRow"></div>
+
+      <div class="history-transcript" id="historyTranscript"></div>
+
+      <div class="modal-actions history-modal-actions">
+        <button type="button" class="btn btn-danger-soft btn-sm" id="deleteArchiveFromModalBtn">Delete record</button>
+        <div class="history-modal-right">
+          <button type="button" class="btn btn-outline btn-sm" id="downloadTranscriptBtn">Download .txt</button>
+          <button type="button" class="btn btn-primary btn-sm" id="doneHistoryModalBtn">Close</button>
+        </div>
+      </div>
     </div>
   </div>
 

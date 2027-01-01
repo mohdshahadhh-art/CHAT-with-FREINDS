@@ -1,8 +1,8 @@
 (() => {
   'use strict';
 
-  const IDENTITY_KEY = 'dropin_identity_v1';
-  const THEME_KEY = 'dropin_theme_v1';
+  const IDENTITY_KEY = 'kchat_identity_v1';
+  const THEME_KEY = 'kchat_theme_v1';
 
   const AVATAR_COLORS = [
     '#0F9D78',
@@ -50,6 +50,9 @@
   const state = {
     socket: null,
     identity: null,
+    aliasChosen: false,
+    pendingAfterAlias: null,
+    aliasPromptShown: false,
     identitySynced: false,
     pendingRouteRoomId: parseRoomIdFromPath(window.location.pathname),
     lobbyRooms: [],
@@ -110,6 +113,19 @@
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
+  function formatHostedTime(ts) {
+    const d = new Date(ts);
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (sameDay) return `Hosted ${time}`;
+    const date = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return `Hosted ${date}, ${time}`;
+  }
+
   function formatRelativeTime(ts) {
     const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
     if (diffSec < 45) return 'Just now';
@@ -141,7 +157,12 @@
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.name === 'string' && typeof parsed.color === 'string') {
-        return parsed;
+        return {
+          clientId: parsed.clientId,
+          name: parsed.name,
+          color: parsed.color,
+          aliasChosen: Boolean(parsed.aliasChosen),
+        };
       }
     } catch {
       // Ignore storage failures
@@ -149,7 +170,7 @@
     return null;
   }
 
-  function saveIdentity(identity) {
+  function saveIdentity(identity, aliasChosen = state.aliasChosen) {
     try {
       window.localStorage.setItem(
         IDENTITY_KEY,
@@ -157,6 +178,7 @@
           clientId: identity.clientId,
           name: identity.name,
           color: identity.color,
+          aliasChosen: Boolean(aliasChosen),
         })
       );
     } catch {
@@ -220,6 +242,15 @@
     const modal = $(id);
     if (!modal) return;
     modal.hidden = true;
+    if (id === 'identityModal') {
+      state.pendingAfterAlias = null;
+      if (state.pendingRouteRoomId) {
+        state.pendingRouteRoomId = null;
+        if (!state.activeRoom && window.location.pathname !== '/') {
+          updateUrl('/', { replace: true });
+        }
+      }
+    }
   }
 
   function closeTopModal() {
@@ -236,18 +267,61 @@
   // Identity UI
   function renderIdentityChip() {
     if (!state.identity) return;
-    $('selfNameLabel').textContent = state.identity.name;
     const avatar = $('selfAvatar');
-    avatar.textContent = initials(state.identity.name);
+    const displayName = state.aliasChosen ? state.identity.name : 'Student';
+    $('selfNameLabel').textContent = displayName;
+    avatar.textContent = initials(displayName);
     avatar.style.backgroundColor = state.identity.color;
   }
 
   function renderIdentityModalPreview() {
-    const name = $('identityNameInput').value.trim() || 'Guest';
-    $('identityPreviewName').textContent = name;
+    const raw = $('identityNameInput').value.trim();
+    const label = raw || 'Student';
+    $('identityPreviewName').textContent = label;
     const avatar = $('identityPreviewAvatar');
-    avatar.textContent = initials(name);
+    avatar.textContent = initials(label);
     avatar.style.backgroundColor = state.selectedSwatch;
+  }
+
+  function openAliasModal({
+    mode = 'edit',
+    title = 'Edit your alias',
+    subtitle = 'Pick the name and color others will see in chat.',
+    cancelLabel = 'Cancel',
+    submitLabel = 'Save',
+    afterSave = null,
+    prefillCurrent = true,
+  } = {}) {
+    state.pendingAfterAlias = afterSave;
+    $('identityModalTitle').textContent = title;
+    $('identityModalSub').textContent = subtitle;
+    $('identityCancelBtn').textContent = cancelLabel;
+    $('identitySubmitBtn').textContent = submitLabel;
+    $('identityError').hidden = true;
+
+    const currentColor = state.identity?.color || AVATAR_COLORS[0];
+    state.selectedSwatch = currentColor;
+    $('identityNameInput').value = prefillCurrent && state.aliasChosen ? state.identity?.name || '' : 'Student';
+    syncSwatchActive();
+    renderIdentityModalPreview();
+    openModal('identityModal', 'identityNameInput');
+    window.setTimeout(() => $('identityNameInput').select(), 25);
+  }
+
+  function requireAlias(options, onReady) {
+    if (state.aliasChosen) {
+      onReady();
+      return;
+    }
+    openAliasModal({
+      mode: 'gate',
+      title: options.title || 'Choose your alias',
+      subtitle: options.subtitle || 'No login needed — pick the name others will see before you chat.',
+      cancelLabel: options.cancelLabel || 'Cancel',
+      submitLabel: options.submitLabel || 'Continue',
+      prefillCurrent: false,
+      afterSave: onReady,
+    });
   }
 
   function buildColorSwatches() {
@@ -473,7 +547,9 @@
       }
 
       top.appendChild(badges);
-      top.appendChild(el('span', 'room-time', formatRelativeTime(room.createdAt)));
+      const timeEl = el('span', 'room-time', formatHostedTime(room.createdAt));
+      timeEl.title = `Hosted at ${new Date(room.createdAt).toLocaleString()}`;
+      top.appendChild(timeEl);
 
       const body = el('div', 'room-card-body');
       body.appendChild(el('h3', 'room-card-title', room.title));
@@ -516,7 +592,21 @@
       if (isFull && !isCurrentRoom) {
         joinBtn.disabled = true;
       } else {
-        joinBtn.addEventListener('click', () => attemptJoinRoom(room.id));
+        joinBtn.addEventListener('click', () => {
+          if (isCurrentRoom) {
+            attemptJoinRoom(room.id);
+            return;
+          }
+          requireAlias(
+            {
+              title: `Pick your alias to join`,
+              subtitle: `Choose the name others in "${room.title}" will see before chatting.`,
+              cancelLabel: 'Cancel',
+              submitLabel: 'Save alias & join',
+            },
+            () => attemptJoinRoom(room.id)
+          );
+        });
       }
 
       footer.append(stackWrap, joinBtn);
@@ -532,7 +622,7 @@
     $('lobbyView').hidden = false;
     closeMobileSidebar();
     if (pushUrl) updateUrl('/');
-    document.title = 'DropIn — Instant Rooms, No Login';
+    document.title = 'kchat — Instant Rooms, No Login';
     renderLobby();
   }
 
@@ -541,7 +631,7 @@
     $('lobbyView').hidden = true;
     $('roomView').hidden = false;
     updateUrl(`/room/${room.id}`);
-    document.title = `${room.title} · DropIn`;
+    document.title = `${room.title} · kchat`;
     renderRoomHeader();
     renderMessages({ forceScroll: true });
     renderMembers();
@@ -566,13 +656,17 @@
     $('activeRoomCategory').textContent = room.category;
     $('activeRoomLock').hidden = !room.isLocked;
     const topicEl = $('activeRoomTopic');
+    const hostedLabel = room.createdAt ? formatHostedTime(room.createdAt) : '';
     if (room.topic) {
-      topicEl.textContent = room.topic;
+      topicEl.textContent = hostedLabel ? `${room.topic} · ${hostedLabel}` : room.topic;
       topicEl.hidden = false;
     } else {
-      topicEl.textContent = `Hosted by ${room.hostName}`;
+      topicEl.textContent = hostedLabel
+        ? `Hosted by ${room.hostName} · ${hostedLabel}`
+        : `Hosted by ${room.hostName}`;
       topicEl.hidden = false;
     }
+    topicEl.title = room.createdAt ? `Hosted at ${new Date(room.createdAt).toLocaleString()}` : '';
     $('activeRoomCode').textContent = `#${room.id}`;
     $('activeRoomCount').textContent = String(state.members.length);
     $('closeRoomBtn').hidden = !isSelfHost();
@@ -1192,10 +1286,11 @@
       if (state.inVoice) leaveVoice();
     });
 
-    const finishIdentitySync = (resolvedIdentity) => {
+    const finishIdentitySync = (resolvedIdentity, { aliasChosen = false } = {}) => {
       state.identity = resolvedIdentity;
       state.selfSocketId = resolvedIdentity.socketId || socket.id;
-      saveIdentity(state.identity);
+      state.aliasChosen = Boolean(aliasChosen);
+      saveIdentity(state.identity, state.aliasChosen);
       renderIdentityChip();
       state.identitySynced = true;
 
@@ -1216,8 +1311,34 @@
             }
           }
         });
+      } else if (state.pendingRouteRoomId) {
+        if (state.aliasChosen) {
+          handleInitialRouteIfNeeded();
+        } else if (!state.aliasPromptShown) {
+          state.aliasPromptShown = true;
+          openAliasModal({
+            mode: 'gate',
+            title: 'Pick your alias to join',
+            subtitle: 'No login needed — choose the name others will see before you enter the room.',
+            cancelLabel: 'Browse lobby instead',
+            submitLabel: 'Save alias & join',
+            prefillCurrent: false,
+            afterSave: () => handleInitialRouteIfNeeded(),
+          });
+        }
       } else {
         handleInitialRouteIfNeeded();
+        if (!state.aliasChosen && !state.aliasPromptShown) {
+          state.aliasPromptShown = true;
+          openAliasModal({
+            mode: 'gate',
+            title: 'Choose your alias',
+            subtitle: 'No login needed — pick the name others will see before you start chatting.',
+            cancelLabel: 'Browse rooms first',
+            submitLabel: 'Continue to kchat',
+            prefillCurrent: false,
+          });
+        }
       }
     };
 
@@ -1228,10 +1349,13 @@
       const saved = loadSavedIdentity();
       if (saved) {
         socket.emit('identity:set', saved, (res) => {
-          finishIdentitySync(res?.ok ? res.identity : serverIdentity);
+          finishIdentitySync(
+            res?.ok ? res.identity : serverIdentity,
+            { aliasChosen: Boolean(saved.aliasChosen) }
+          );
         });
       } else {
-        finishIdentitySync(serverIdentity);
+        finishIdentitySync(serverIdentity, { aliasChosen: false });
       }
     });
 
@@ -1430,8 +1554,18 @@
         showToast('Creating rooms is disabled while the site is locked.', 'error');
         return;
       }
-      $('createRoomError').hidden = true;
-      openModal('createRoomModal', 'roomTitleInput');
+      requireAlias(
+        {
+          title: 'Pick your alias to host',
+          subtitle: 'Choose the name people in the lobby will see as the room host.',
+          cancelLabel: 'Cancel',
+          submitLabel: 'Save alias & host',
+        },
+        () => {
+          $('createRoomError').hidden = true;
+          openModal('createRoomModal', 'roomTitleInput');
+        }
+      );
     };
     $('headerCreateRoomBtn').addEventListener('click', openCreate);
     $('heroCreateRoomBtn').addEventListener('click', openCreate);
@@ -1439,12 +1573,14 @@
 
     $('editIdentityBtn').addEventListener('click', () => {
       if (!state.identity) return;
-      $('identityNameInput').value = state.identity.name;
-      state.selectedSwatch = state.identity.color;
-      $('identityError').hidden = true;
-      syncSwatchActive();
-      renderIdentityModalPreview();
-      openModal('identityModal', 'identityNameInput');
+      openAliasModal({
+        mode: state.aliasChosen ? 'edit' : 'gate',
+        title: state.aliasChosen ? 'Edit your alias' : 'Choose your alias',
+        subtitle: 'No login needed — pick the name others will see when you chat.',
+        cancelLabel: 'Cancel',
+        submitLabel: state.aliasChosen ? 'Save' : 'Save alias',
+        prefillCurrent: state.aliasChosen,
+      });
     });
 
     $('identityNameInput').addEventListener('input', renderIdentityModalPreview);
@@ -1459,12 +1595,15 @@
       e.preventDefault();
       const name = $('identityNameInput').value.trim();
       const err = $('identityError');
-      if (name.length < 1) {
-        err.textContent = 'Please enter a display name.';
+      if (name.length < 2) {
+        err.textContent = 'Alias must be at least 2 characters.';
         err.hidden = false;
+        $('identityNameInput').focus();
         return;
       }
       err.hidden = true;
+      const submitBtn = $('identitySubmitBtn');
+      submitBtn.disabled = true;
       state.socket?.emit(
         'identity:set',
         {
@@ -1473,14 +1612,22 @@
           color: state.selectedSwatch,
         },
         (res) => {
+          submitBtn.disabled = false;
           if (res?.ok) {
             state.identity = res.identity;
-            saveIdentity(res.identity);
+            state.aliasChosen = true;
+            saveIdentity(res.identity, true);
             renderIdentityChip();
+            const callback = state.pendingAfterAlias;
+            state.pendingAfterAlias = null;
             closeModal('identityModal');
-            showToast(`Now chatting as ${res.identity.name}`, 'success', 2200);
+            if (typeof callback === 'function') {
+              callback();
+            } else {
+              showToast(`Chatting as ${res.identity.name}`, 'success', 2200);
+            }
           } else {
-            err.textContent = res?.error || 'Could not update profile.';
+            err.textContent = res?.error || 'Could not save alias.';
             err.hidden = false;
           }
         }
@@ -1572,7 +1719,7 @@
 
     document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) backdrop.hidden = true;
+        if (e.target === backdrop) closeModal(backdrop.id);
       });
     });
 
@@ -1681,6 +1828,18 @@
       }
       const text = input.value.trim();
       if (!text) return;
+      if (!state.aliasChosen) {
+        requireAlias(
+          {
+            title: 'Choose your alias to chat',
+            subtitle: 'Set the name others will see before sending your message.',
+            cancelLabel: 'Cancel',
+            submitLabel: 'Save & send',
+          },
+          () => $('chatForm').requestSubmit()
+        );
+        return;
+      }
 
       stopTypingEmission();
       state.socket?.emit('chat:message', { text }, (res) => {
@@ -1711,7 +1870,15 @@
     window.addEventListener('popstate', () => {
       const targetRoomId = parseRoomIdFromPath(window.location.pathname);
       if (targetRoomId && targetRoomId !== state.activeRoom?.id) {
-        attemptJoinRoom(targetRoomId);
+        requireAlias(
+          {
+            title: 'Pick your alias to join',
+            subtitle: 'Choose the name others will see before entering the room.',
+            cancelLabel: 'Browse lobby instead',
+            submitLabel: 'Save alias & join',
+          },
+          () => attemptJoinRoom(targetRoomId)
+        );
       } else if (!targetRoomId && state.activeRoom) {
         leaveCurrentRoom();
       }

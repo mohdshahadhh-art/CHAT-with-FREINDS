@@ -1,10 +1,10 @@
-# DropIn
+# kchat
 
 An instant, no-login room chat and live voice app with a shared real-time lobby. Anyone can host a room, everyone visiting immediately sees it in the lobby, and anyone can click to join.
 
 ## Features
 
-- **Zero login required**: Auto-assigns a random guest name and avatar color (editable anytime, remembered in `localStorage`).
+- **Zero login, pick your alias**: First-time visitors pick their own alias name and avatar color (with a `Random` button) before hosting, joining, or chatting — remembered in `localStorage` and editable anytime.
 - **Live public room lobby**: Real-time updates via Socket.IO with search, category filters (`General`, `Hangout`, `Gaming`, `Study`, `Tech`, `Music`), and an `Open only` filter.
 - **Host a room in seconds**: Title, optional topic, category, max capacity (`2–50`), and optional passcode (stored as a salted `scrypt` hash, never exposed in the lobby).
 - **Direct room links**: Every room has a shareable URL (`/room/<code>`).
@@ -12,7 +12,7 @@ An instant, no-login room chat and live voice app with a shared real-time lobby.
 - **Optional live voice chat**: Built-in WebRTC peer-to-peer audio inside any room with mute/unmute and speaking indicators (works over `localhost` or HTTPS).
 - **Host controls**: Remove participants, close the room, and automatic host transfer when a host leaves. Empty rooms stay open for 15 seconds to survive accidental refreshes.
 - **Light & dark themes**.
-- **Separate Admin Panel (`/admin`)**: Login-protected admin dashboard to lock/unlock chat across the entire site (blocking messages, reactions, typing, voice, and new room creation immediately), display a custom lock message, inspect live counts, and close rooms.
+- **Separate Admin Panel (`/admin`)**: Login-protected admin dashboard to lock/unlock chat across the entire site (blocking messages, reactions, typing, voice, and new room creation immediately), display a custom lock message, inspect live counts, close rooms, and view/download/delete saved chat history from closed or expired rooms (persisted locally in `data/room-history.json`, gitignored).
 
 ## Admin panel
 

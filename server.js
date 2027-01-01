@@ -48,8 +48,9 @@ const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_ROOMS = 100;
 const MAX_MESSAGES_PER_ROOM = 500;
 const MAX_ARCHIVED_ROOMS = 200;
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 const HISTORY_FILE = path.join(DATA_DIR, 'room-history.json');
+const LOCK_FILE = path.join(DATA_DIR, 'site-lock.json');
 const MAX_ROOM_CAPACITY = 50;
 const MIN_ROOM_CAPACITY = 2;
 const DEFAULT_ROOM_CAPACITY = 16;
@@ -82,6 +83,7 @@ const RANDOM_NOUNS = [
 ];
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: false },
@@ -337,6 +339,7 @@ function applySiteLock(nextLocked, rawReason, adminUsername) {
     }
   }
 
+  saveSiteLock();
   io.emit('site:lock-changed', serializePublicSiteLock());
   broadcastLobby();
 }
@@ -644,6 +647,34 @@ function archiveRoom(room, endedReason) {
   saveArchivedRooms();
 }
 
+function loadSiteLock() {
+  try {
+    if (!fs.existsSync(LOCK_FILE)) return;
+    const raw = fs.readFileSync(LOCK_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.locked === 'boolean') {
+      siteLock.locked = parsed.locked;
+      siteLock.reason = typeof parsed.reason === 'string' ? cleanSingleLine(parsed.reason, 160) : '';
+      siteLock.lockedAt = parsed.lockedAt || null;
+      siteLock.lockedBy = parsed.lockedBy || null;
+    }
+  } catch (err) {
+    console.error('Failed to load site lock state:', err.message);
+  }
+}
+
+function saveSiteLock() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpPath = `${LOCK_FILE}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(siteLock, null, 2), 'utf8');
+    fs.renameSync(tmpPath, LOCK_FILE);
+  } catch (err) {
+    console.error('Failed to save site lock state:', err.message);
+  }
+}
+
+loadSiteLock();
 loadArchivedRooms();
 
 function scheduleEmptyRoomDelete(room) {
@@ -1456,4 +1487,24 @@ server.listen(PORT, HOST, () => {
   } else {
     console.log('Admin credentials loaded from environment / .env.');
   }
+  console.log(`Data directory: ${DATA_DIR}`);
 });
+
+let shuttingDown = false;
+function handleShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}, archiving ${rooms.size} active room(s) before exit...`);
+  for (const room of rooms.values()) {
+    clearRoomDeleteTimer(room);
+    archiveRoom(room, 'Server restarted');
+  }
+  saveSiteLock();
+  io.close(() => {
+    server.close(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(0), 4000).unref();
+}
+
+process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+process.on('SIGINT', () => handleShutdown('SIGINT'));

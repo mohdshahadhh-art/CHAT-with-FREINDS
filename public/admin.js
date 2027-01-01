@@ -154,7 +154,10 @@
     pill.classList.toggle('locked', locked);
     pill.classList.toggle('open', !locked);
     $('lockStatusText').textContent = locked ? 'Locked — Chat disabled' : 'Unlocked — Chat active';
-    dot.style.background = locked ? 'var(--danger)' : 'var(--accent)';
+    if (dot) {
+      dot.hidden = !locked;
+      dot.style.background = 'var(--danger)';
+    }
 
     const statStatus = $('statChatStatus');
     statStatus.textContent = locked ? 'Locked' : 'Open';

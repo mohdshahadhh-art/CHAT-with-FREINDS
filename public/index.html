@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DropIn — Instant Rooms, No Login</title>
+  <meta name="description" content="Host a live room, let anyone see it in the lobby, and start talking instantly with zero login." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <button type="button" class="brand" id="brandBtn" aria-label="Go to DropIn lobby">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M5 7.5A3.5 3.5 0 0 1 8.5 4h7A3.5 3.5 0 0 1 19 7.5v5a3.5 3.5 0 0 1-3.5 3.5H11l-4 3.5V16A3.5 3.5 0 0 1 5 12.5v-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+              <span class="brand-dot"></span>
+            </span>
+            <span class="brand-name">DropIn</span>
+          </button>
+
+          <div class="live-stats" id="liveStats" title="People and rooms active right now">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span id="onlineCountLabel">0 online</span>
+            <span class="stats-sep" aria-hidden="true">·</span>
+            <span id="roomCountLabel">0 rooms</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="identity-chip" id="editIdentityBtn" title="Change your guest name and color">
+            <span class="avatar-dot" id="selfAvatar">?</span>
+            <span class="identity-name" id="selfNameLabel">Guest</span>
+            <svg class="icon-xs muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+            </svg>
+          </button>
+
+          <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="Toggle dark mode" title="Toggle theme">
+            <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-14.93 7.07 1.41-1.41m11.32-11.32 1.41-1.41"/>
+            </svg>
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+
+          <button type="button" class="btn btn-primary" id="headerCreateRoomBtn">
+            <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            <span>Host a room</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Global Site Lock Banner -->
+    <div class="site-lock-banner" id="siteLockBanner" role="alert" hidden>
+      <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="11" width="18" height="11" rx="2"/>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+      </svg>
+      <span class="site-lock-text">
+        <strong>Chat is currently locked by an administrator.</strong>
+        <span id="siteLockReasonText"></span>
+      </span>
+    </div>
+
+    <!-- LOBBY VIEW -->
+    <main class="lobby-view" id="lobbyView">
+      <div class="lobby-container">
+        <section class="hero-strip">
+          <div class="hero-copy">
+            <h1>Open rooms.<br class="hero-br" /> Talk with zero login.</h1>
+            <p class="hero-sub">
+              Start a room and it appears live for everyone here. Click any room to drop in for instant chat or live voice.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="heroCreateRoomBtn">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              <span>Create a room</span>
+            </button>
+            <span class="hero-hint">No account · Free · Instant voice &amp; chat</span>
+          </div>
+        </section>
+
+        <section class="lobby-toolbar" aria-label="Filter rooms">
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input
+              type="search"
+              id="roomSearchInput"
+              class="search-input"
+              placeholder="Search rooms, topics, hosts, or code..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="filter-row">
+            <div class="category-pills" id="categoryPills" role="tablist" aria-label="Room categories">
+              <button type="button" class="pill active" data-category="All">All</button>
+              <button type="button" class="pill" data-category="General">General</button>
+              <button type="button" class="pill" data-category="Hangout">Hangout</button>
+              <button type="button" class="pill" data-category="Gaming">Gaming</button>
+              <button type="button" class="pill" data-category="Study">Study</button>
+              <button type="button" class="pill" data-category="Tech">Tech</button>
+              <button type="button" class="pill" data-category="Music">Music</button>
+            </div>
+
+            <button type="button" class="toggle-chip" id="openOnlyToggle" aria-pressed="false">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2"/>
+                <path d="M7 11V7a5 5 0 0 1 9.9-1"/>
+              </svg>
+              <span>Open only</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="lobby-section">
+          <div class="section-heading">
+            <h2>Live hosted rooms</h2>
+            <span class="section-count" id="filteredCountLabel">0 showing</span>
+          </div>
+
+          <div class="rooms-grid" id="roomsGrid"></div>
+
+          <div class="empty-state" id="emptyLobbyState" hidden>
+            <div class="empty-illustration" aria-hidden="true">
+              <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
+                <rect x="4" y="10" width="32" height="22" rx="8" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/>
+                <rect x="20" y="24" width="32" height="22" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+                <circle cx="30" cy="35" r="2" fill="var(--accent)"/>
+                <circle cx="36" cy="35" r="2" fill="var(--accent)"/>
+                <circle cx="42" cy="35" r="2" fill="var(--accent)"/>
+              </svg>
+            </div>
+            <h3 id="emptyStateTitle">No rooms are live yet</h3>
+            <p id="emptyStateDesc">Host the first room and it will pop up instantly for everyone visiting this page.</p>
+            <button type="button" class="btn btn-primary" id="emptyStateActionBtn">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              <span>Host the first room</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ROOM VIEW -->
+    <section class="room-view" id="roomView" hidden>
+      <div class="room-header">
+        <div class="room-header-left">
+          <button type="button" class="btn btn-ghost btn-sm" id="leaveRoomBtn">
+            <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6"/>
+            </svg>
+            <span>Lobby</span>
+          </button>
+
+          <div class="room-title-group">
+            <div class="room-title-line">
+              <h2 id="activeRoomTitle">Room</h2>
+              <span class="tag-pill" id="activeRoomCategory">General</span>
+              <span class="lock-badge" id="activeRoomLock" hidden title="Passcode protected">
+                <svg class="icon-xxs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+              </span>
+            </div>
+            <p class="room-topic-line" id="activeRoomTopic"></p>
+          </div>
+        </div>
+
+        <div class="room-header-right">
+          <button type="button" class="code-chip" id="copyLinkBtn" title="Copy invite link">
+            <span class="mono" id="activeRoomCode">#------</span>
+            <svg class="icon-xxs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+          </button>
+
+          <button type="button" class="btn btn-voice btn-sm" id="headerVoiceBtn">
+            <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <span id="headerVoiceLabel">Join voice</span>
+          </button>
+
+          <button type="button" class="btn btn-danger-soft btn-sm" id="closeRoomBtn" hidden>
+            Close room
+          </button>
+
+          <button type="button" class="btn btn-outline btn-sm people-toggle-btn" id="toggleSidebarBtn" aria-label="Toggle members sidebar">
+            <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+            <span id="activeRoomCount">1</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="room-body">
+        <!-- Main Chat Stage -->
+        <div class="chat-stage">
+          <div class="messages-scroll" id="messagesScroll">
+            <div class="messages-list" id="messagesList"></div>
+          </div>
+
+          <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn" hidden>
+            <span>New messages</span>
+            <svg class="icon-xxs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </button>
+
+          <div class="typing-row" id="typingRow" aria-live="polite"></div>
+
+          <form class="composer-wrap" id="chatForm">
+            <div class="composer">
+              <div class="emoji-anchor">
+                <button type="button" class="composer-icon-btn" id="emojiPickerBtn" aria-label="Insert emoji" title="Insert emoji">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+                    <line x1="9" x2="9.01" y1="9" y2="9"/>
+                    <line x1="15" x2="15.01" y1="9" y2="9"/>
+                  </svg>
+                </button>
+                <div class="emoji-popover" id="emojiPopover" hidden></div>
+              </div>
+
+              <textarea
+                id="messageInput"
+                class="composer-input"
+                rows="1"
+                maxlength="1000"
+                placeholder="Write a message... (Enter to send, Shift+Enter for new line)"
+                aria-label="Message"
+              ></textarea>
+
+              <button type="submit" class="send-btn" id="sendBtn" aria-label="Send message" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m22 2-7 20-4-9-9-4Z"/>
+                  <path d="M22 2 11 13"/>
+                </svg>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Sidebar -->
+        <aside class="room-sidebar" id="roomSidebar" aria-label="Room voice and members">
+          <div class="sidebar-mobile-head">
+            <span>Room info</span>
+            <button type="button" class="icon-btn icon-btn-sm" id="closeSidebarBtn" aria-label="Close sidebar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="voice-card" id="voiceCard">
+            <div class="voice-card-head">
+              <div class="voice-title">
+                <span class="voice-wave-dot" id="voiceLiveDot"></span>
+                <h3>Voice channel</h3>
+              </div>
+              <span class="voice-count-pill" id="voiceCountBadge">0 live</span>
+            </div>
+
+            <div class="voice-peers-list" id="voicePeersList"></div>
+
+            <p class="voice-empty-text" id="voiceEmptyText">
+              Turn on your mic to talk live with others in this room.
+            </p>
+
+            <div class="voice-controls" id="voiceControlsJoin">
+              <button type="button" class="btn btn-voice btn-block" id="sidebarJoinVoiceBtn">
+                <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" x2="12" y1="19" y2="22"/>
+                </svg>
+                <span>Join live voice</span>
+              </button>
+            </div>
+
+            <div class="voice-controls-active" id="voiceControlsActive" hidden>
+              <button type="button" class="btn btn-outline btn-sm" id="muteToggleBtn">
+                <svg class="icon-xs" id="muteIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" x2="12" y1="19" y2="22"/>
+                </svg>
+                <span id="muteToggleLabel">Mute</span>
+              </button>
+              <button type="button" class="btn btn-danger-soft btn-sm" id="leaveVoiceBtn">Leave</button>
+            </div>
+          </div>
+
+          <div class="members-section">
+            <div class="members-head">
+              <h3>In this room</h3>
+              <span class="members-capacity" id="membersCapacityLabel">1 / 16</span>
+            </div>
+            <div class="members-list" id="membersList"></div>
+          </div>
+        </aside>
+        <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+      </div>
+    </section>
+
+    <!-- Connection banner -->
+    <div class="connection-banner" id="connectionBanner" hidden>
+      <span class="spinner-xs"></span>
+      <span id="connectionBannerText">Reconnecting...</span>
+    </div>
+  </div>
+
+  <!-- Hidden audio container for WebRTC streams -->
+  <div id="remoteAudioContainer" hidden></div>
+
+  <!-- MODAL: CREATE ROOM -->
+  <div class="modal-backdrop" id="createRoomModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="createRoomModalTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="createRoomModalTitle">Host a new room</h2>
+          <p class="modal-sub">It appears immediately in the public lobby so anyone can join.</p>
+        </div>
+        <button type="button" class="icon-btn icon-btn-sm" data-close-modal="createRoomModal" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="createRoomForm" class="modal-form">
+        <div class="field">
+          <label for="roomTitleInput">Room name</label>
+          <input
+            type="text"
+            id="roomTitleInput"
+            class="input"
+            maxlength="48"
+            placeholder="e.g. Late night hangout, Study sprint..."
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="roomTopicInput">Topic <span class="label-opt">(optional)</span></label>
+          <input
+            type="text"
+            id="roomTopicInput"
+            class="input"
+            maxlength="120"
+            placeholder="Tell people what you're chatting about"
+          />
+        </div>
+
+        <div class="field">
+          <label>Category</label>
+          <div class="chip-grid" id="createCategoryGrid">
+            <button type="button" class="chip-option active" data-value="General">General</button>
+            <button type="button" class="chip-option" data-value="Hangout">Hangout</button>
+            <button type="button" class="chip-option" data-value="Gaming">Gaming</button>
+            <button type="button" class="chip-option" data-value="Study">Study</button>
+            <button type="button" class="chip-option" data-value="Tech">Tech</button>
+            <button type="button" class="chip-option" data-value="Music">Music</button>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="roomCapacityInput">Max people</label>
+            <input
+              type="number"
+              id="roomCapacityInput"
+              class="input"
+              min="2"
+              max="50"
+              value="16"
+            />
+          </div>
+
+          <div class="field">
+            <label for="roomPasscodeInput">Passcode <span class="label-opt">(optional)</span></label>
+            <input
+              type="text"
+              id="roomPasscodeInput"
+              class="input"
+              maxlength="32"
+              placeholder="Leave empty for open"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+
+        <p class="form-error" id="createRoomError" hidden></p>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="createRoomModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="submitCreateRoomBtn">Create &amp; join</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PASSCODE -->
+  <div class="modal-backdrop" id="passcodeModal" hidden>
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="passcodeModalTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="passcodeModalTitle">Enter passcode</h2>
+          <p class="modal-sub" id="passcodeModalSub">This room is passcode-protected.</p>
+        </div>
+        <button type="button" class="icon-btn icon-btn-sm" data-close-modal="passcodeModal" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="passcodeForm" class="modal-form">
+        <div class="field">
+          <label for="joinPasscodeInput">Passcode</label>
+          <input
+            type="password"
+            id="joinPasscodeInput"
+            class="input"
+            maxlength="32"
+            placeholder="Enter room passcode"
+            required
+          />
+        </div>
+
+        <p class="form-error" id="passcodeError" hidden></p>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="passcodeModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="submitPasscodeBtn">Join room</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT IDENTITY -->
+  <div class="modal-backdrop" id="identityModal" hidden>
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="identityModalTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="identityModalTitle">Your guest look</h2>
+          <p class="modal-sub">No login needed — pick any name you like.</p>
+        </div>
+        <button type="button" class="icon-btn icon-btn-sm" data-close-modal="identityModal" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="identityForm" class="modal-form">
+        <div class="identity-preview">
+          <span class="avatar-lg" id="identityPreviewAvatar">?</span>
+          <span class="identity-preview-name" id="identityPreviewName">Guest</span>
+        </div>
+
+        <div class="field">
+          <label for="identityNameInput">Display name</label>
+          <div class="input-with-btn">
+            <input
+              type="text"
+              id="identityNameInput"
+              class="input"
+              maxlength="24"
+              placeholder="Choose a name"
+              required
+            />
+            <button type="button" class="btn btn-outline btn-sm" id="shuffleNameBtn" title="Pick random name">Shuffle</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Avatar color</label>
+          <div class="color-swatches" id="colorSwatches"></div>
+        </div>
+
+        <p class="form-error" id="identityError" hidden></p>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="identityModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM CLOSE ROOM -->
+  <div class="modal-backdrop" id="confirmCloseModal" hidden>
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="confirmCloseTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="confirmCloseTitle">Close this room?</h2>
+          <p class="modal-sub">Everyone in the room will be returned to the lobby and the room will be removed.</p>
+        </div>
+        <button type="button" class="icon-btn icon-btn-sm" data-close-modal="confirmCloseModal" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close-modal="confirmCloseModal">Keep open</button>
+        <button type="button" class="btn btn-danger" id="confirmCloseBtn">Close room</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

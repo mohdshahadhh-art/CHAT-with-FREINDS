@@ -1269,11 +1269,9 @@
     }
   }
 
-  // Socket setup
+  // Socket setup (native WebSocket on Cloudflare Workers / Durable Objects)
   function initSocket() {
-    const socket = window.io({
-      transports: ['websocket', 'polling'],
-    });
+    const socket = window.kchatConnect();
     state.socket = socket;
 
     socket.on('connect', () => {
